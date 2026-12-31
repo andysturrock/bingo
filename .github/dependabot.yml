@@ -4,6 +4,13 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    ignore:
+      # TypeScript 7 has no JavaScript compiler API, which ts-node (used by
+      # `cdk synth`) and ts-jest need. Keep infra on 6.x until they support 7.
+      # This ignore applies to every workspace, so web's typescript (already
+      # on 7) gets minor/patch updates only.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
