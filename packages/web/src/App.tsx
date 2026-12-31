@@ -17,9 +17,9 @@ const bingoCallNames: Record<number, string> = {
   49: "PC", 50: "Half a Century", 51: "Tweak of the Thumb", 52: "Danny La Rue",
   53: "Stuck in a Tree", 54: "Clean the Floor", 55: "Snakes Alive", 56: "Shotts Bus",
   57: "Heinz Varieties", 58: "Make Them Wait", 59: "Brighton Line", 60: "Five Dozen",
-  61: "Baker's Bun", 62: "Turn on the Screw", 63: "Tickle Me 63", 64: "Red Raw",
+  61: "Baker's Bun", 62: "Turn on the Screw", 63: "Tickle Me Sixty-Three", 64: "Red Raw",
   65: "Old Age Pension", 66: "Clickety Click", 67: "Made in Heaven", 68: "Saving Grace",
-  69: "Either Way UP", 70: "Three Score and Ten", 71: "Bang on the Drum", 72: "Six Dozen",
+  69: "Either Way Up", 70: "Three Score and Ten", 71: "Bang on the Drum", 72: "Six Dozen",
   73: "Queen B", 74: "Candy Store", 75: "Strive and Strive", 76: "Trombones",
   77: "Sunset Strip", 78: "Heaven's Gate", 79: "One More Time", 80: "Eight and Blank",
   81: "Stop and Run", 82: "Straight On Through", 83: "Time for Tea", 84: "Seven Dozen",
@@ -38,6 +38,63 @@ export const generateNextNumber = (calledNumbers: number[], maxNumber: number): 
 };
 
 export const getBingoCallName = (number: number) => bingoCallNames[number] || "";
+
+export const MIN_NUMBER = 10;
+export const MAX_NUMBER = 90;
+export const DEFAULT_MAX_NUMBER = 50;
+const COLUMN_COUNT = 5;
+const COLUMN_HEADERS = ['B', 'I', 'N', 'G', 'O'];
+
+export type ColumnRange = { start: number; end: number };
+
+/**
+ * Splits 1..maxNumber into five B/I/N/G/O column ranges as evenly as possible.
+ * Shared by the Numbers Board and the printable card so both agree on which
+ * column every number belongs to. The first (maxNumber % 5) columns get one extra.
+ */
+export const getColumnRanges = (maxNumber: number): ColumnRange[] => {
+  const base = Math.floor(maxNumber / COLUMN_COUNT);
+  const extra = maxNumber % COLUMN_COUNT;
+  const ranges: ColumnRange[] = [];
+  let start = 1;
+  for (let col = 0; col < COLUMN_COUNT; col++) {
+    const size = base + (col < extra ? 1 : 0);
+    ranges.push({ start, end: start + size - 1 });
+    start += size;
+  }
+  return ranges;
+};
+
+export const FREE_SPACE = 'FREE';
+export type BingoCard = (number | typeof FREE_SPACE)[][]; // indexed [column][row]
+
+export const getCardRows = (maxNumber: number) => Math.max(1, Math.floor(maxNumber / 10));
+const cardHasFreeSpace = (rows: number) => rows % 2 !== 0 && rows >= 3;
+
+const pickSorted = ({ start, end }: ColumnRange, count: number): number[] => {
+  const available = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  const picked: number[] = [];
+  while (picked.length < count && available.length > 0) {
+    const randomIndex = Math.floor(Math.random() * available.length);
+    picked.push(available.splice(randomIndex, 1)[0]);
+  }
+  return picked.sort((a, b) => a - b);
+};
+
+/** Generates a card as columns of numbers, each drawn only from its own column range. */
+export const generateCard = (maxNumber: number): BingoCard => {
+  const rows = getCardRows(maxNumber);
+  const hasFree = cardHasFreeSpace(rows);
+  const middle = Math.floor(rows / 2);
+  return getColumnRanges(maxNumber).map((range, col) => {
+    if (col === 2 && hasFree) {
+      const nums: BingoCard[number] = pickSorted(range, rows - 1);
+      nums.splice(middle, 0, FREE_SPACE);
+      return nums;
+    }
+    return pickSorted(range, rows);
+  });
+};
 
 const NumberDisplay: React.FC<{ currentNumber: number | null, callName: string }> = ({ currentNumber, callName }) => (
   <div className="number-display">
@@ -58,7 +115,7 @@ const HistoryDisplay: React.FC<{ history: number[] }> = ({ history }) => {
 
   return (
     <div className="history-container">
-      <div className="history-label">Previous Numbers</div>
+      <div className="history-label">Previous Numbers (last 5)</div>
       <div className="history-list">
         {history.slice(0, 5).map((num, i) => (
           <div key={`${num}-${i}`} className="history-item">
@@ -83,34 +140,30 @@ const ResetButton: React.FC<{ onClick: () => void, style?: React.CSSProperties, 
 );
 
 const NumberGrid: React.FC<{ calledNumbers: number[], maxNumber: number }> = ({ calledNumbers, maxNumber }) => {
-  const totalCols = 5;
-  const headers = ['B', 'I', 'N', 'G', 'O'];
-  const numbersPerCol = Math.ceil(maxNumber / totalCols);
+  const ranges = getColumnRanges(maxNumber);
+  const numbersPerCol = Math.max(...ranges.map(r => r.end - r.start + 1));
+  const called = new Set(calledNumbers);
 
   const getNumber = (row: number, col: number) => {
-    const num = col * numbersPerCol + row + 1;
-    return num <= maxNumber ? num : null;
+    const num = ranges[col].start + row;
+    return num <= ranges[col].end ? num : null;
   };
 
-  const isRowFilled = (row: number) => {
-    for (let col = 0; col < totalCols; col++) {
+  const isRowFilled = (row: number) =>
+    ranges.every((_, col) => {
       const num = getNumber(row, col);
-      if (num && !calledNumbers.includes(num)) return false;
-    }
-    return true;
-  };
+      return num === null || called.has(num);
+    });
 
   return (
     <div className="number-grid-container">
       <h2 className="number-grid-title">Numbers Board</h2>
       <div className="bingo-board">
         <div className="board-headers">
-          {headers.map(h => {
-            const colIndex = headers.indexOf(h);
-            const colStart = colIndex * numbersPerCol + 1;
-            const colEnd = Math.min((colIndex + 1) * numbersPerCol, maxNumber);
-            const allInColCalled = Array.from({ length: colEnd - colStart + 1 }, (_, i) => colStart + i)
-              .every(n => calledNumbers.includes(n));
+          {COLUMN_HEADERS.map((h, colIndex) => {
+            const { start, end } = ranges[colIndex];
+            const allInColCalled = Array.from({ length: end - start + 1 }, (_, i) => start + i)
+              .every(n => called.has(n));
             return (
               <div key={h} className={`column-header ${allInColCalled ? 'all-called' : ''}`}>
                 {h}
@@ -123,12 +176,13 @@ const NumberGrid: React.FC<{ calledNumbers: number[], maxNumber: number }> = ({ 
             const rowFilled = isRowFilled(rowIndex);
             return (
               <div key={rowIndex} className={`board-row ${rowFilled ? 'row-filled' : ''}`}>
-                {Array.from({ length: totalCols }).map((_, colIndex) => {
+                {ranges.map((_, colIndex) => {
                   const num = getNumber(rowIndex, colIndex);
                   return (
                     <div
                       key={colIndex}
-                      className={`number-cell ${num && calledNumbers.includes(num) ? 'called' : ''} ${!num ? 'empty' : ''}`}
+                      data-testid={num !== null ? `board-cell-${num}` : undefined}
+                      className={`number-cell ${num !== null && called.has(num) ? 'called' : ''} ${num === null ? 'empty' : ''}`}
                     >
                       {num}
                     </div>
@@ -154,12 +208,13 @@ const SettingsPanel: React.FC<{
   }, [maxNumber]);
 
   const handleApply = () => {
-    const val = parseInt(localValue);
+    const val = parseInt(localValue, 10);
     if (!isNaN(val)) {
       onMaxNumberChange(val);
-    } else {
-      setLocalValue(maxNumber.toString());
     }
+    // Show the current value again; if the change was accepted the effect below
+    // replaces it with the new maxNumber. Covers invalid, clamped and cancelled input.
+    setLocalValue(maxNumber.toString());
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -174,8 +229,8 @@ const SettingsPanel: React.FC<{
         Max Number:
         <input
           type="number"
-          min="10"
-          max="90"
+          min={MIN_NUMBER}
+          max={MAX_NUMBER}
           value={localValue}
           onChange={(e) => setLocalValue(e.target.value)}
           onBlur={handleApply}
@@ -187,83 +242,34 @@ const SettingsPanel: React.FC<{
   );
 };
 
-const BingoCardGenerator: React.FC<{ maxNumber: number }> = ({ maxNumber }) => {
-  const [cardNumbers, setCardNumbers] = useState<(number | string)[][]>([]);
-  const rows = Math.max(1, Math.floor(maxNumber / 10));
-
-  const generateColumnNumbers = (min: number, max: number, count: number) => {
-    const nums: number[] = [];
-    const available = [];
-    for (let i = min; i <= max; i++) available.push(i);
-
-    if (available.length < count) {
-      return available;
-    }
-
-    for (let i = 0; i < count; i++) {
-      const randomIndex = Math.floor(Math.random() * available.length);
-      nums.push(available[randomIndex]);
-      available.splice(randomIndex, 1);
-    }
-    return nums.sort((a, b) => a - b);
-  };
-
-  const generateCard = () => {
-    const totalCols = 5;
-    const rangeSize = Math.floor(maxNumber / totalCols);
-    const hasFreeSpace = rows % 2 !== 0 && rows >= 3;
-
-    const newCard = [
-      generateColumnNumbers(1, rangeSize, rows),
-      generateColumnNumbers(rangeSize + 1, rangeSize * 2, rows),
-      generateColumnNumbers(rangeSize * 2 + 1, rangeSize * 3, hasFreeSpace ? rows - 1 : rows),
-      generateColumnNumbers(rangeSize * 3 + 1, rangeSize * 4, rows),
-      generateColumnNumbers(rangeSize * 4 + 1, maxNumber, rows),
-    ] as (number | string)[][];
-
-    if (hasFreeSpace) {
-      const col3 = newCard[2] as number[];
-      const middleIndex = Math.floor(rows / 2);
-      const withFree = [
-        ...col3.slice(0, middleIndex),
-        "FREE",
-        ...col3.slice(middleIndex)
-      ];
-      newCard[2] = withFree;
-    }
-
-    setCardNumbers(newCard);
-  };
-
-  useEffect(() => {
-    generateCard();
-  }, [maxNumber]);
-
-  const gridStyle = {
-    gridTemplateRows: `repeat(${rows}, 1fr)`,
-    gridAutoFlow: 'column' as const
-  };
+const BingoCardView: React.FC<{ card: BingoCard, maxNumber: number, onNewCard: () => void }> = ({ card, maxNumber, onNewCard }) => {
+  const rows = getCardRows(maxNumber);
 
   return (
     <div className="bingo-card-container">
       <div className="bingo-card-header">
         <h2>BINGO (1-{maxNumber})</h2>
       </div>
-      <div className="bingo-card-grid" style={gridStyle}>
-        {Array.from({ length: rows }).map((_, rowIndex) => (
-          cardNumbers.length > 0 && cardNumbers.map((col, colIndex) => (
-            <div
-              key={`${rowIndex}-${colIndex}`}
-              className={`bingo-card-cell ${rows % 2 !== 0 && rows >= 3 && rowIndex === Math.floor(rows / 2) && colIndex === 2 ? 'free-space' : ''}`}
-            >
-              {col ? col[rowIndex] : ''}
-            </div>
-          ))
-        ))}
+      {/* Cells are emitted row by row; the CSS grid has 5 columns and flows by row. */}
+      <div className="bingo-card-grid" data-testid="bingo-card-grid">
+        {Array.from({ length: rows }).flatMap((_, rowIndex) =>
+          card.map((col, colIndex) => {
+            const value = col[rowIndex] ?? '';
+            return (
+              <div
+                key={`${rowIndex}-${colIndex}`}
+                data-col={colIndex}
+                className={`bingo-card-cell ${value === FREE_SPACE ? 'free-space' : ''}`}
+              >
+                {value}
+              </div>
+            );
+          })
+        )}
       </div>
 
       <div className="bingo-card-actions">
-        <ResetButton onClick={generateCard} label="New Card" style={{ background: 'rgba(0,0,0,0.1)', color: 'black', border: '1px solid #ccc' }} />
+        <ResetButton onClick={onNewCard} label="New Card" style={{ background: 'rgba(0,0,0,0.1)', color: 'black', border: '1px solid #ccc' }} />
         <button className="next-button" onClick={() => window.print()} style={{ minWidth: 'auto' }}>
           Print Card
         </button>
@@ -273,17 +279,25 @@ const BingoCardGenerator: React.FC<{ maxNumber: number }> = ({ maxNumber }) => {
 };
 
 const App: React.FC = () => {
-  const [maxNumber, setMaxNumber] = useState(50);
+  const [maxNumber, setMaxNumber] = useState(DEFAULT_MAX_NUMBER);
   const [currentNumber, setCurrentNumber] = useState<number | null>(null);
   const [callName, setCallName] = useState("");
   const [calledNumbers, setCalledNumbers] = useState<number[]>([]);
   const [history, setHistory] = useState<number[]>([]);
   const [gameComplete, setGameComplete] = useState(false);
   const [activeTab, setActiveTab] = useState<'caller' | 'card'>('caller');
+  // Card lives here so it survives switching tabs.
+  const [card, setCard] = useState<BingoCard>(() => generateCard(DEFAULT_MAX_NUMBER));
 
   const handleMaxNumberChange = (newMax: number) => {
-    const clamped = Math.max(10, Math.min(90, newMax));
+    const clamped = Math.max(MIN_NUMBER, Math.min(MAX_NUMBER, newMax));
+    // Blurring the input without changing the value must not wipe the game.
+    if (clamped === maxNumber) return;
+    if (calledNumbers.length > 0 && !window.confirm('Changing the max number will reset the current game. Continue?')) {
+      return;
+    }
     setMaxNumber(clamped);
+    setCard(generateCard(clamped));
     handleReset();
   };
 
@@ -356,7 +370,7 @@ const App: React.FC = () => {
           </div>
         </div>
       ) : (
-        <BingoCardGenerator maxNumber={maxNumber} />
+        <BingoCardView card={card} maxNumber={maxNumber} onNewCard={() => setCard(generateCard(maxNumber))} />
       )}
     </div>
   );

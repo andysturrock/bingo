@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib';
-import 'source-map-support/register';
 import { CertificateStack } from '../lib/certificate-stack';
 import { InfraStack } from '../lib/infra-stack';
 

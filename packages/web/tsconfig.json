@@ -6,7 +6,11 @@
     "target": "ESNext",
     "jsx": "react-jsx",
     "noEmit": true,
-    "useDefineForClassFields": true
+    "useDefineForClassFields": true,
+    "types": [
+      "vite/client",
+      "@testing-library/jest-dom/vitest"
+    ]
   },
   "include": [
     "src"

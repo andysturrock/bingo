@@ -2,18 +2,21 @@
 
 A modern, professional Bingo Number Caller application built with React, Vite, and TypeScript. This application provides a beautiful interface for calling numbers and generating printable Bingo cards.
 
+Live at **https://bingo.sturrock.org** (deployed from `main` by the `Deploy` workflow; the domain is the `DOMAIN_NAME` repository secret).
+
 ## Features
 
--   **Bingo Number Caller**: Generate random numbers from 1 to 90 with traditional English Bingo call names.
--   **Configurable Range**: Set the maximum number for your game (from 10 up to 90). The grid and card generation adapt automatically.
--   **Printable Cards**: Generate and print unique 5x5 Bingo cards with a "FREE" space in the center.
+-   **Bingo Number Caller**: Call random numbers, each exactly once, with traditional English Bingo call names.
+-   **Configurable Range**: Set the maximum number for your game, from 10 to 90 (default 50). Changing it mid-game asks for confirmation, because it resets the game.
+-   **B/I/N/G/O Columns**: Numbers 1 to max are split into five columns as evenly as possible (for example, 53 splits as 1-11, 12-22, 23-33, 34-43, 44-53). The Numbers Board and the printable card use the same split.
+-   **Printable Cards**: Generate and print Bingo cards with five columns and one row per ten numbers (max 50 gives a 5x5 card, max 90 gives 9 rows). Cards with an odd number of rows (3 or more) have a "FREE" space in the centre. The card stays the same when you switch tabs; "New Card" draws another.
 -   **Modern Design**: Vibrant, glassmorphism-inspired UI with smooth animations and responsive layout.
 -   **TypeScript Driven**: Fully typed codebase for reliability and maintainability.
 -   **WSL2 Integration**: Supports advanced agentic coding via the [wsl2-browser-bridge](https://github.com/andysturrock/wsl2-browser-bridge).
 
 ## Tech Stack
 
--   **Frontend**: React 18, TypeScript
+-   **Frontend**: React 19, TypeScript
 -   **Build Tool**: Vite
 -   **Styling**: Vanilla CSS with modern features (Gradients, Glassmorphism, CSS Variables)
 
@@ -51,16 +54,11 @@ To create an optimized production build:
 ```bash
 npm run build
 ```
-The output will be in the `dist` directory.
+The output will be in `packages/web/dist`.
 
 ## Git Workflow
 
-The project uses the `main` branch as the primary branch.
-
-```bash
-# Push changes to main
-git push origin main
-```
+The project uses the `main` branch as the primary branch. Make changes on a branch and open a pull request; CI runs lint, build and tests on it. Merging to `main` triggers the `Deploy` workflow.
 
 ## License
 
