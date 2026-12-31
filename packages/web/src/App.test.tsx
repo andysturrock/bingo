@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import App, { FREE_SPACE, generateCard, generateNextNumber, getBingoCallName, getCardRows, getColumnRanges } from './App';
+import App, {
+  FREE_SPACE, UK_TICKET_ROWS, generateCard, generateNextNumber, generateUkTicket, getBingoCallName,
+  getCardRows, getColumnRanges, getUkColumnRanges, getUkNumbersPerRow,
+} from './App';
 
 describe('Bingo Logic', () => {
   it('generateNextNumber returns a number within range', () => {
@@ -196,5 +199,87 @@ describe('Rendering', () => {
     fireEvent.click(screen.getByRole('button', { name: /Number Caller/i }));
     fireEvent.click(screen.getByRole('button', { name: /Printable Card/i }));
     expect(screen.getByTestId('bingo-card-grid').textContent).toBe(before);
+  });
+});
+
+describe('UK ticket', () => {
+  it('uses tens bands, merging a short last band, so columns shrink with the max', () => {
+    const cols = (max: number) => getUkColumnRanges(max).map(r => `${r.start}-${r.end}`);
+    expect(cols(90)).toEqual(['1-9', '10-19', '20-29', '30-39', '40-49', '50-59', '60-69', '70-79', '80-90']);
+    expect(cols(50)).toEqual(['1-9', '10-19', '20-29', '30-39', '40-50']);
+    expect(cols(53)).toEqual(['1-9', '10-19', '20-29', '30-39', '40-53']);
+    expect(cols(55)).toEqual(['1-9', '10-19', '20-29', '30-39', '40-49', '50-55']);
+    expect(cols(29)).toEqual(['1-9', '10-19', '20-29']);
+    expect(cols(20)).toEqual(['1-9', '10-20']);
+    expect(cols(10)).toEqual(['1-10']);
+  });
+
+  it('matches the real ticket at 90: 5 numbers per row over 9 columns', () => {
+    expect(getUkNumbersPerRow(9)).toBe(5);
+    expect(getUkNumbersPerRow(5)).toBe(3);
+    expect(getUkNumbersPerRow(1)).toBe(1);
+  });
+
+  it('follows the ticket rules for every max, many times over', () => {
+    for (let max = 10; max <= 90; max++) {
+      const ranges = getUkColumnRanges(max);
+      const perRow = getUkNumbersPerRow(ranges.length);
+      for (let trial = 0; trial < 20; trial++) {
+        const ticket = generateUkTicket(max);
+        expect(ticket).toHaveLength(UK_TICKET_ROWS);
+        ticket.forEach(row => {
+          expect(row).toHaveLength(ranges.length);
+          expect(row.filter(v => v !== null)).toHaveLength(perRow);
+        });
+        const seen = new Set<number>();
+        ranges.forEach((range, c) => {
+          const col = ticket.map(row => row[c]).filter((v): v is number => v !== null);
+          expect(col.length).toBeGreaterThanOrEqual(1);
+          col.forEach(n => {
+            expect(n).toBeGreaterThanOrEqual(range.start);
+            expect(n).toBeLessThanOrEqual(range.end);
+            expect(seen.has(n)).toBe(false);
+            seen.add(n);
+          });
+          expect([...col].sort((a, b) => a - b)).toEqual(col);
+        });
+      }
+    }
+  });
+
+  it('switches to the UK ticket, keeps it across tabs, and redraws it on New Ticket', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Printable Card/i }));
+    fireEvent.click(screen.getByRole('button', { name: /UK ticket/i }));
+    expect(screen.getByText(/Bingo Ticket \(1-50\)/i)).toBeInTheDocument();
+    const grid = screen.getByTestId('uk-ticket-grid');
+    expect(grid.children).toHaveLength(3 * 5);
+    expect(grid.querySelectorAll('.uk-ticket-cell:not(.blank)')).toHaveLength(9);
+    const before = grid.textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: /Number Caller/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Printable Card/i }));
+    expect(screen.getByTestId('uk-ticket-grid').textContent).toBe(before);
+    expect(screen.getByRole('button', { name: /UK ticket/i })).toHaveAttribute('aria-pressed', 'true');
+
+    // A redraw can, rarely, repeat the same ticket; allow a few tries.
+    let changed = false;
+    for (let i = 0; i < 5 && !changed; i++) {
+      fireEvent.click(screen.getByRole('button', { name: /New Ticket/i }));
+      changed = screen.getByTestId('uk-ticket-grid').textContent !== before;
+    }
+    expect(changed).toBe(true);
+  });
+
+  it('narrows the ticket when the max goes below 30', () => {
+    render(<App />);
+    const input = screen.getByLabelText(/Max Number:/i);
+    fireEvent.change(input, { target: { value: '20' } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole('button', { name: /Printable Card/i }));
+    fireEvent.click(screen.getByRole('button', { name: /UK ticket/i }));
+    const grid = screen.getByTestId('uk-ticket-grid');
+    expect(grid.style.gridTemplateColumns).toBe('repeat(2, 1fr)');
+    expect(grid.children).toHaveLength(3 * 2);
   });
 });

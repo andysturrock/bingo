@@ -566,6 +566,42 @@ body {
   background: #f0f0f0;
 }
 
+/* Card format switch (sits above the white card, hidden when printing) */
+.card-format-toggle {
+  display: flex;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+}
+
+/* UK-style ticket: 3 rows, one column per tens band */
+.uk-ticket-title {
+  letter-spacing: normal;
+  font-size: 2rem;
+}
+
+.uk-ticket-grid {
+  display: grid;
+  gap: 2px;
+  background: #333;
+  border: 4px solid #333;
+}
+
+.uk-ticket-cell {
+  background: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: black;
+}
+
+.uk-ticket-cell.blank {
+  background: #e4e4e4;
+}
+
 .bingo-card-actions {
   display: flex;
   gap: var(--spacing-md);
@@ -591,6 +627,7 @@ body {
   }
 
   .tab-nav,
+  .card-format-toggle,
   .header-controls,
   .bingo-card-actions,
   .sidebar,
@@ -619,6 +656,17 @@ body {
 
   .bingo-card-cell {
     font-size: 2.5rem;
+  }
+
+  .uk-ticket-grid {
+    border-width: 2px;
+    gap: 1px;
+  }
+
+  .uk-ticket-cell.blank {
+    /* Keep blanks shaded on paper; browsers drop backgrounds by default. */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
 

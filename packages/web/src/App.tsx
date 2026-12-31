@@ -96,6 +96,87 @@ export const generateCard = (maxNumber: number): BingoCard => {
   });
 };
 
+// ---- UK-style ticket ----------------------------------------------------
+// Scaled from the UK 90-ball ticket: 3 rows, one column per tens band
+// (1-9, 10-19, ...), each row about 5/9 full, every column used at least once,
+// numbers sorted top to bottom within a column.
+
+export const UK_TICKET_ROWS = 3;
+/** A trailing band smaller than this joins the previous column (as 90 joins 80-89). */
+const UK_MIN_LAST_BAND = 5;
+
+export type UkTicket = (number | null)[][]; // indexed [row][column]; null = blank
+
+/** Tens bands for a UK ticket: 1-9, 10-19, ... with a short final band merged into the one before. */
+export const getUkColumnRanges = (maxNumber: number): ColumnRange[] => {
+  const ranges: ColumnRange[] = [];
+  for (let start = 1; start <= maxNumber; start = Math.floor(start / 10) * 10 + 10) {
+    ranges.push({ start, end: Math.min(Math.floor(start / 10) * 10 + 9, maxNumber) });
+  }
+  const last = ranges[ranges.length - 1];
+  if (ranges.length > 1 && last.end - last.start + 1 < UK_MIN_LAST_BAND) {
+    ranges.pop();
+    ranges[ranges.length - 1].end = maxNumber;
+  }
+  return ranges;
+};
+
+/** Numbers per row: 5 of 9 on a real ticket, scaled to the column count, at least 1. */
+export const getUkNumbersPerRow = (columns: number) => Math.max(1, Math.round((columns * 5) / 9));
+
+const shuffle = <T,>(items: T[]): T[] => {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+export const generateUkTicket = (maxNumber: number): UkTicket => {
+  const ranges = getUkColumnRanges(maxNumber);
+  const cols = ranges.length;
+  const perRow = getUkNumbersPerRow(cols);
+
+  // How many numbers each column gets: at least 1, at most one per row
+  // (and never more than the band holds), summing to rows * perRow.
+  const capacity = ranges.map(r => Math.min(UK_TICKET_ROWS, r.end - r.start + 1));
+  const counts = ranges.map(() => 1);
+  let remaining = UK_TICKET_ROWS * perRow - cols;
+  while (remaining > 0) {
+    const open = counts.map((c, i) => i).filter(i => counts[i] < capacity[i]);
+    counts[open[Math.floor(Math.random() * open.length)]]++;
+    remaining--;
+  }
+
+  // Place each column's cells in the rows that still need the most numbers
+  // (fullest columns first, ties broken at random). This greedy choice always
+  // gives every row exactly perRow numbers when such a layout exists.
+  const rowNeeds = Array(UK_TICKET_ROWS).fill(perRow);
+  const layout: boolean[][] = Array.from({ length: UK_TICKET_ROWS }, () => Array(cols).fill(false));
+  const order = shuffle(ranges.map((_, i) => i)).sort((a, b) => counts[b] - counts[a]);
+  for (const col of order) {
+    const rows = shuffle([...Array(UK_TICKET_ROWS).keys()])
+      .sort((a, b) => rowNeeds[b] - rowNeeds[a])
+      .slice(0, counts[col]);
+    rows.forEach(r => { layout[r][col] = true; rowNeeds[r]--; });
+  }
+
+  const ticket: UkTicket = Array.from({ length: UK_TICKET_ROWS }, () => Array(cols).fill(null));
+  ranges.forEach((range, col) => {
+    const nums = pickSorted(range, counts[col]);
+    let next = 0;
+    for (let r = 0; r < UK_TICKET_ROWS; r++) {
+      if (layout[r][col]) ticket[r][col] = nums[next++];
+    }
+  });
+  return ticket;
+};
+
+export type CardFormat = 'us' | 'uk';
+type Cards = { us: BingoCard; uk: UkTicket };
+const generateCards = (maxNumber: number): Cards => ({ us: generateCard(maxNumber), uk: generateUkTicket(maxNumber) });
+
 const NumberDisplay: React.FC<{ currentNumber: number | null, callName: string }> = ({ currentNumber, callName }) => (
   <div className="number-display">
     <div className="number-display-label">Current Number</div>
@@ -242,6 +323,15 @@ const SettingsPanel: React.FC<{
   );
 };
 
+const CardActions: React.FC<{ onNewCard: () => void, newLabel: string }> = ({ onNewCard, newLabel }) => (
+  <div className="bingo-card-actions">
+    <ResetButton onClick={onNewCard} label={newLabel} style={{ background: 'rgba(0,0,0,0.1)', color: 'black', border: '1px solid #ccc' }} />
+    <button className="next-button" onClick={() => window.print()} style={{ minWidth: 'auto' }}>
+      Print
+    </button>
+  </div>
+);
+
 const BingoCardView: React.FC<{ card: BingoCard, maxNumber: number, onNewCard: () => void }> = ({ card, maxNumber, onNewCard }) => {
   const rows = getCardRows(maxNumber);
 
@@ -267,16 +357,48 @@ const BingoCardView: React.FC<{ card: BingoCard, maxNumber: number, onNewCard: (
           })
         )}
       </div>
-
-      <div className="bingo-card-actions">
-        <ResetButton onClick={onNewCard} label="New Card" style={{ background: 'rgba(0,0,0,0.1)', color: 'black', border: '1px solid #ccc' }} />
-        <button className="next-button" onClick={() => window.print()} style={{ minWidth: 'auto' }}>
-          Print Card
-        </button>
-      </div>
+      <CardActions onNewCard={onNewCard} newLabel="New Card" />
     </div>
   );
 };
+
+const UkTicketView: React.FC<{ ticket: UkTicket, maxNumber: number, onNewTicket: () => void }> = ({ ticket, maxNumber, onNewTicket }) => {
+  const cols = ticket[0]?.length ?? 0;
+  return (
+    <div className="bingo-card-container">
+      <div className="bingo-card-header">
+        <h2 className="uk-ticket-title">Bingo Ticket (1-{maxNumber})</h2>
+      </div>
+      {/* Column count varies with maxNumber; cells are emitted row by row. */}
+      <div className="uk-ticket-grid" data-testid="uk-ticket-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+        {ticket.flatMap((row, rowIndex) =>
+          row.map((value, colIndex) => (
+            <div
+              key={`${rowIndex}-${colIndex}`}
+              data-row={rowIndex}
+              data-col={colIndex}
+              className={`uk-ticket-cell ${value === null ? 'blank' : ''}`}
+            >
+              {value ?? ''}
+            </div>
+          ))
+        )}
+      </div>
+      <CardActions onNewCard={onNewTicket} newLabel="New Ticket" />
+    </div>
+  );
+};
+
+const CardFormatToggle: React.FC<{ format: CardFormat, onChange: (f: CardFormat) => void }> = ({ format, onChange }) => (
+  <div className="card-format-toggle" role="group" aria-label="Card format">
+    <button className={`tab-button ${format === 'us' ? 'active' : ''}`} aria-pressed={format === 'us'} onClick={() => onChange('us')}>
+      US card (BINGO)
+    </button>
+    <button className={`tab-button ${format === 'uk' ? 'active' : ''}`} aria-pressed={format === 'uk'} onClick={() => onChange('uk')}>
+      UK ticket
+    </button>
+  </div>
+);
 
 const App: React.FC = () => {
   const [maxNumber, setMaxNumber] = useState(DEFAULT_MAX_NUMBER);
@@ -286,8 +408,9 @@ const App: React.FC = () => {
   const [history, setHistory] = useState<number[]>([]);
   const [gameComplete, setGameComplete] = useState(false);
   const [activeTab, setActiveTab] = useState<'caller' | 'card'>('caller');
-  // Card lives here so it survives switching tabs.
-  const [card, setCard] = useState<BingoCard>(() => generateCard(DEFAULT_MAX_NUMBER));
+  // Cards live here so they survive switching tabs.
+  const [cards, setCards] = useState<Cards>(() => generateCards(DEFAULT_MAX_NUMBER));
+  const [cardFormat, setCardFormat] = useState<CardFormat>('us');
 
   const handleMaxNumberChange = (newMax: number) => {
     const clamped = Math.max(MIN_NUMBER, Math.min(MAX_NUMBER, newMax));
@@ -297,7 +420,7 @@ const App: React.FC = () => {
       return;
     }
     setMaxNumber(clamped);
-    setCard(generateCard(clamped));
+    setCards(generateCards(clamped));
     handleReset();
   };
 
@@ -370,7 +493,14 @@ const App: React.FC = () => {
           </div>
         </div>
       ) : (
-        <BingoCardView card={card} maxNumber={maxNumber} onNewCard={() => setCard(generateCard(maxNumber))} />
+        <div className="card-tab">
+          <CardFormatToggle format={cardFormat} onChange={setCardFormat} />
+          {cardFormat === 'us' ? (
+            <BingoCardView card={cards.us} maxNumber={maxNumber} onNewCard={() => setCards(c => ({ ...c, us: generateCard(maxNumber) }))} />
+          ) : (
+            <UkTicketView ticket={cards.uk} maxNumber={maxNumber} onNewTicket={() => setCards(c => ({ ...c, uk: generateUkTicket(maxNumber) }))} />
+          )}
+        </div>
       )}
     </div>
   );
