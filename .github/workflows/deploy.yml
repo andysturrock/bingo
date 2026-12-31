@@ -4,10 +4,17 @@ on:
   push:
     branches:
       - main
+  # Manual run, for redeploying or checking the deploy role. AWS only lets runs on
+  # main assume the role, so starting this on any other branch fails at the AWS step.
+  workflow_dispatch:
 
 permissions:
   id-token: write # This is required for requesting the JWT
   contents: read  # This is required for actions/checkout
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -16,26 +23,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ secrets.CDK_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ secrets.AWS_REGION }}
-
       - name: Use Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
 
+      # Install and build before fetching AWS credentials, so dependency install
+      # scripts and build tooling never run with deploy credentials available.
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build Web
         run: npm run build -w packages/web
 
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.CDK_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
       - name: Deploy Certificate
-        run: npm run deploy -w packages/infra -- --context domainName=${{ secrets.DOMAIN_NAME }} --context certRegion=${{ secrets.CERT_REGION }} BingoCertificateStack
+        run: npm run deploy -w packages/infra -- --require-approval never --context domainName=${{ secrets.DOMAIN_NAME }} --context certRegion=${{ secrets.CERT_REGION }} BingoCertificateStack
 
       - name: Deploy Infrastructure
-        run: npm run deploy -w packages/infra -- --context domainName=${{ secrets.DOMAIN_NAME }} BingoInfraStack
+        run: npm run deploy -w packages/infra -- --require-approval never --context domainName=${{ secrets.DOMAIN_NAME }} BingoInfraStack
