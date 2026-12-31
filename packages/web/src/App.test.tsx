@@ -4,6 +4,7 @@ import App, {
   FREE_SPACE, UK_TICKET_ROWS, generateCard, generateNextNumber, generateUkTicket, getBingoCallName,
   getCardRows, getColumnRanges, getUkColumnRanges, getUkNumbersPerRow,
 } from './App';
+import { CALL_STYLES, getCallName } from './callNames';
 
 describe('Bingo Logic', () => {
   it('generateNextNumber returns a number within range', () => {
@@ -281,5 +282,42 @@ describe('UK ticket', () => {
     const grid = screen.getByTestId('uk-ticket-grid');
     expect(grid.style.gridTemplateColumns).toBe('repeat(2, 1fr)');
     expect(grid.children).toHaveLength(3 * 2);
+  });
+});
+
+describe('Call styles', () => {
+  it('has a distinct, reasonably short name for every number 1-90 in every style', () => {
+    for (const { value: style } of CALL_STYLES) {
+      const names = Array.from({ length: 90 }, (_, i) => getCallName(i + 1, style));
+      names.forEach((name, i) => {
+        expect(name, `${style} ${i + 1}`).not.toBe('');
+        expect(name.length, `${style} ${i + 1}: ${name}`).toBeLessThanOrEqual(55);
+      });
+      expect(new Set(names).size, style).toBe(90);
+      expect(getCallName(91, style)).toBe('');
+    }
+  });
+
+  it('includes the requested examples', () => {
+    expect(getCallName(6, 'geek')).toMatch(/first two primes/i);
+    expect(getCallName(4, 'silly')).toBe('Man squatting doing a poo');
+  });
+
+  it('changes the displayed call name when the style changes, keeping the number', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Next Number/i }));
+    const n = Number(screen.getByTestId('current-number').textContent);
+    expect(screen.getByTestId('call-name')).toHaveTextContent(getCallName(n, 'traditional'));
+
+    const select = screen.getByLabelText(/Calls:/i);
+    fireEvent.change(select, { target: { value: 'geek' } });
+    expect(screen.getByTestId('current-number')).toHaveTextContent(String(n));
+    expect(screen.getByTestId('call-name')).toHaveTextContent(getCallName(n, 'geek'));
+
+    fireEvent.change(select, { target: { value: 'silly' } });
+    expect(screen.getByTestId('call-name')).toHaveTextContent(getCallName(n, 'silly'));
+
+    // Changing style is not a game reset.
+    expect(screen.getByRole('button', { name: /Reset Game/i })).toBeInTheDocument();
   });
 });

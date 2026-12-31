@@ -6,7 +6,7 @@ Live at **https://bingo.sturrock.org** (deployed from `main` by the `Deploy` wor
 
 ## Features
 
--   **Bingo Number Caller**: Call random numbers, each exactly once, with traditional English Bingo call names.
+-   **Bingo Number Caller**: Call random numbers, each exactly once, with a call name in one of three styles, chosen from the "Calls" menu: Traditional (the classic English calls), Geek (a maths, science or computing fact, e.g. 6 is "Product of the first two primes (2 × 3)") or Silly (daft, family-friendly jokes, e.g. 4 is "Man squatting doing a poo"). Switching style mid-game just changes how the current number is announced.
 -   **Configurable Range**: Set the maximum number for your game, from 10 to 90 (default 50). Changing it mid-game asks for confirmation, because it resets the game.
 -   **B/I/N/G/O Columns**: Numbers 1 to max are split into five columns as evenly as possible (for example, 53 splits as 1-11, 12-22, 23-33, 34-43, 44-53). The Numbers Board and the printable card use the same split.
 -   **Printable Cards**: Generate and print Bingo cards with five columns and one row per ten numbers (max 50 gives a 5x5 card, max 90 gives 9 rows). Cards with an odd number of rows (3 or more) have a "FREE" space in the centre. The card stays the same when you switch tabs; "New Card" draws another.

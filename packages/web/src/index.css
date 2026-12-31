@@ -103,6 +103,15 @@ body {
   text-align: center;
 }
 
+.settings-select {
+  width: auto;
+  cursor: pointer;
+}
+
+.settings-select option {
+  color: black;
+}
+
 .tab-nav {
   margin-bottom: 0;
   /* Remove bottom margin as it's now handled by container gap */
@@ -184,7 +193,13 @@ body {
 }
 
 .call-name {
-  font-size: 2rem;
+  /* Geek and silly calls run longer than the traditional ones. */
+  font-size: clamp(1.25rem, 3.5vw, 2rem);
+  line-height: 1.25;
+  max-width: 32ch;
+  margin-left: auto;
+  margin-right: auto;
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--text-primary);
   margin-top: var(--spacing-md);

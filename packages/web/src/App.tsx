@@ -1,31 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { CALL_STYLES, type CallStyle, getCallName } from './callNames';
 
-// Bingo call names for numbers 1-90
-const bingoCallNames: Record<number, string> = {
-  1: "Kelly's Eye", 2: "One Little Duck", 3: "Cup of Tea", 4: "Knock at the Door",
-  5: "Man Alive", 6: "Tom Mix", 7: "Lucky Seven", 8: "Garden Gate",
-  9: "Doctor's Orders", 10: "Boris's Den", 11: "Legs Eleven", 12: "One Dozen",
-  13: "Unlucky for Some", 14: "Valentine's Day", 15: "Young and Keen", 16: "Sweet Sixteen",
-  17: "Dancing Queen", 18: "Coming of Age", 19: "Goodbye Teens", 20: "One Score",
-  21: "Key of the Door", 22: "Two Little Ducks", 23: "Thee and Me", 24: "Two Dozen",
-  25: "Duck and Dive", 26: "Pick and Mix", 27: "Gateway to Heaven", 28: "In a State",
-  29: "Rise and Shine", 30: "Dirty Gertie", 31: "Get Up and Run", 32: "Buckle My Shoe",
-  33: "All the Threes", 34: "Ask for More", 35: "Jump and Jive", 36: "Three Dozen",
-  37: "More than Eleven", 38: "Christmas Cake", 39: "Steps", 40: "Life Begins",
-  41: "Time for Fun", 42: "Winnie the Pooh", 43: "Down on Your Knees", 44: "Droopy Drawers",
-  45: "Halfway There", 46: "Up to Tricks", 47: "Four and Seven", 48: "Four Dozen",
-  49: "PC", 50: "Half a Century", 51: "Tweak of the Thumb", 52: "Danny La Rue",
-  53: "Stuck in a Tree", 54: "Clean the Floor", 55: "Snakes Alive", 56: "Shotts Bus",
-  57: "Heinz Varieties", 58: "Make Them Wait", 59: "Brighton Line", 60: "Five Dozen",
-  61: "Baker's Bun", 62: "Turn on the Screw", 63: "Tickle Me Sixty-Three", 64: "Red Raw",
-  65: "Old Age Pension", 66: "Clickety Click", 67: "Made in Heaven", 68: "Saving Grace",
-  69: "Either Way Up", 70: "Three Score and Ten", 71: "Bang on the Drum", 72: "Six Dozen",
-  73: "Queen B", 74: "Candy Store", 75: "Strive and Strive", 76: "Trombones",
-  77: "Sunset Strip", 78: "Heaven's Gate", 79: "One More Time", 80: "Eight and Blank",
-  81: "Stop and Run", 82: "Straight On Through", 83: "Time for Tea", 84: "Seven Dozen",
-  85: "Staying Alive", 86: "Between the Sticks", 87: "Torquay in Devon", 88: "Two Fat Ladies",
-  89: "Nearly There", 90: "Top of the Shop"
-};
 
 export const generateNextNumber = (calledNumbers: number[], maxNumber: number): number | null => {
   const availableNumbers = Array.from({ length: maxNumber }, (_, i) => i + 1)
@@ -37,7 +12,7 @@ export const generateNextNumber = (calledNumbers: number[], maxNumber: number): 
   return availableNumbers[randomIndex];
 };
 
-export const getBingoCallName = (number: number) => bingoCallNames[number] || "";
+export const getBingoCallName = (number: number) => getCallName(number, 'traditional');
 
 export const MIN_NUMBER = 10;
 export const MAX_NUMBER = 90;
@@ -280,8 +255,10 @@ const NumberGrid: React.FC<{ calledNumbers: number[], maxNumber: number }> = ({ 
 
 const SettingsPanel: React.FC<{
   maxNumber: number,
-  onMaxNumberChange: (newMax: number) => void
-}> = ({ maxNumber, onMaxNumberChange }) => {
+  onMaxNumberChange: (newMax: number) => void,
+  callStyle: CallStyle,
+  onCallStyleChange: (style: CallStyle) => void
+}> = ({ maxNumber, onMaxNumberChange, callStyle, onCallStyleChange }) => {
   const [localValue, setLocalValue] = useState(maxNumber.toString());
 
   useEffect(() => {
@@ -318,6 +295,18 @@ const SettingsPanel: React.FC<{
           onKeyDown={handleKeyDown}
           className="settings-input"
         />
+      </label>
+      <label className="settings-label">
+        Calls:
+        <select
+          value={callStyle}
+          onChange={(e) => onCallStyleChange(e.target.value as CallStyle)}
+          className="settings-input settings-select"
+        >
+          {CALL_STYLES.map(({ value, label }) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
       </label>
     </div>
   );
@@ -403,7 +392,7 @@ const CardFormatToggle: React.FC<{ format: CardFormat, onChange: (f: CardFormat)
 const App: React.FC = () => {
   const [maxNumber, setMaxNumber] = useState(DEFAULT_MAX_NUMBER);
   const [currentNumber, setCurrentNumber] = useState<number | null>(null);
-  const [callName, setCallName] = useState("");
+  const [callStyle, setCallStyle] = useState<CallStyle>('traditional');
   const [calledNumbers, setCalledNumbers] = useState<number[]>([]);
   const [history, setHistory] = useState<number[]>([]);
   const [gameComplete, setGameComplete] = useState(false);
@@ -428,10 +417,8 @@ const App: React.FC = () => {
     const nextNum = generateNextNumber(calledNumbers, maxNumber);
 
     if (nextNum !== null) {
-      const name = getBingoCallName(nextNum);
 
       setCurrentNumber(nextNum);
-      setCallName(name);
       setCalledNumbers(prev => [...prev, nextNum]);
       setHistory(prev => [nextNum, ...prev]);
 
@@ -443,7 +430,6 @@ const App: React.FC = () => {
 
   const handleReset = () => {
     setCurrentNumber(null);
-    setCallName("");
     setCalledNumbers([]);
     setHistory([]);
     setGameComplete(false);
@@ -469,13 +455,15 @@ const App: React.FC = () => {
         <SettingsPanel
           maxNumber={maxNumber}
           onMaxNumberChange={handleMaxNumberChange}
+          callStyle={callStyle}
+          onCallStyleChange={setCallStyle}
         />
       </div>
 
       {activeTab === 'caller' ? (
         <div className="game-container">
           <div className="main-area">
-            <NumberDisplay currentNumber={currentNumber} callName={callName} />
+            <NumberDisplay currentNumber={currentNumber} callName={currentNumber ? getCallName(currentNumber, callStyle) : ''} />
             <HistoryDisplay history={history.slice(1)} />
             <div className="button-container">
               <NextButton onClick={handleNextNumber} disabled={gameComplete} />
