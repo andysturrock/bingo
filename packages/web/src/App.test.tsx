@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import App, {
-  FREE_SPACE, UK_TICKET_ROWS, generateCard, generateNextNumber, generateUkTicket, getBingoCallName,
+  FREE_SPACE, MAX_SHEETS, TICKETS_PER_SHEET, UK_TICKET_ROWS, generateCard, generateNextNumber, generateUkTicket, getBingoCallName,
   getCardRows, getColumnRanges, getUkColumnRanges, getUkNumbersPerRow,
 } from './App';
 import { CALL_STYLES, getCallName } from './callNames';
@@ -248,40 +248,74 @@ describe('UK ticket', () => {
     }
   });
 
-  it('switches to the UK ticket, keeps it across tabs, and redraws it on New Ticket', () => {
+  it('shows one sheet of six tickets, kept across tabs and redrawn on New Tickets', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Printable Card/i }));
     fireEvent.click(screen.getByRole('button', { name: /UK ticket/i }));
-    expect(screen.getByText(/Bingo Ticket \(1-50\)/i)).toBeInTheDocument();
-    const grid = screen.getByTestId('uk-ticket-grid');
-    expect(grid.children).toHaveLength(3 * 5);
-    expect(grid.querySelectorAll('.uk-ticket-cell:not(.blank)')).toHaveLength(9);
-    const before = grid.textContent;
+    const sheets = screen.getAllByTestId('uk-sheet');
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0]).toHaveTextContent('Sheet 1 of 1');
+    const grids = screen.getAllByTestId('uk-ticket-grid');
+    expect(grids).toHaveLength(TICKETS_PER_SHEET);
+    for (let g = 1; g <= TICKETS_PER_SHEET; g++) expect(sheets[0]).toHaveTextContent(`Game ${g}`);
+    grids.forEach(grid => {
+      expect(grid.children).toHaveLength(3 * 5);
+      expect(grid.querySelectorAll('.uk-ticket-cell:not(.blank)')).toHaveLength(9);
+    });
+    const before = sheets[0].textContent;
 
     fireEvent.click(screen.getByRole('button', { name: /Number Caller/i }));
     fireEvent.click(screen.getByRole('button', { name: /Printable Card/i }));
-    expect(screen.getByTestId('uk-ticket-grid').textContent).toBe(before);
+    expect(screen.getByTestId('uk-sheet').textContent).toBe(before);
     expect(screen.getByRole('button', { name: /UK ticket/i })).toHaveAttribute('aria-pressed', 'true');
 
-    // A redraw can, rarely, repeat the same ticket; allow a few tries.
-    let changed = false;
-    for (let i = 0; i < 5 && !changed; i++) {
-      fireEvent.click(screen.getByRole('button', { name: /New Ticket/i }));
-      changed = screen.getByTestId('uk-ticket-grid').textContent !== before;
-    }
-    expect(changed).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /New Tickets/i }));
+    expect(screen.getByTestId('uk-sheet').textContent).not.toBe(before);
   });
 
-  it('narrows the ticket when the max goes below 30', () => {
+  it('prints as many different sheets as asked, keeping the existing ones', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Printable Card/i }));
+    fireEvent.click(screen.getByRole('button', { name: /UK ticket/i }));
+    const first = screen.getByTestId('uk-sheet').querySelector('.uk-sheet-tickets')!.textContent;
+
+    const input = screen.getByLabelText(/Sheets:/i);
+    fireEvent.change(input, { target: { value: '15' } });
+    fireEvent.blur(input);
+    const sheets = screen.getAllByTestId('uk-sheet');
+    expect(sheets).toHaveLength(15);
+    expect(sheets[14]).toHaveTextContent('Sheet 15 of 15');
+    expect(screen.getByRole('button', { name: /Print 15 sheets/i })).toBeInTheDocument();
+    expect(sheets[0].querySelector('.uk-sheet-tickets')!.textContent).toBe(first);
+    const contents = sheets.map(sh => sh.querySelector('.uk-sheet-tickets')!.textContent);
+    expect(new Set(contents).size).toBe(15);
+
+    fireEvent.change(input, { target: { value: '3' } });
+    fireEvent.blur(input);
+    expect(screen.getAllByTestId('uk-sheet')).toHaveLength(3);
+    expect(screen.getAllByTestId('uk-sheet')[0].querySelector('.uk-sheet-tickets')!.textContent).toBe(first);
+
+    fireEvent.change(input, { target: { value: '999' } });
+    fireEvent.blur(input);
+    expect(screen.getAllByTestId('uk-sheet')).toHaveLength(MAX_SHEETS);
+  });
+
+  it('narrows the tickets below 30 and lays out wide tickets one per row', () => {
     render(<App />);
     const input = screen.getByLabelText(/Max Number:/i);
     fireEvent.change(input, { target: { value: '20' } });
     fireEvent.blur(input);
     fireEvent.click(screen.getByRole('button', { name: /Printable Card/i }));
     fireEvent.click(screen.getByRole('button', { name: /UK ticket/i }));
-    const grid = screen.getByTestId('uk-ticket-grid');
+    const grid = screen.getAllByTestId('uk-ticket-grid')[0];
     expect(grid.style.gridTemplateColumns).toBe('repeat(2, 1fr)');
     expect(grid.children).toHaveLength(3 * 2);
+    expect(document.querySelector('.uk-sheet-tickets')).not.toHaveClass('wide');
+
+    fireEvent.change(input, { target: { value: '90' } });
+    fireEvent.blur(input);
+    expect(screen.getAllByTestId('uk-ticket-grid')[0].style.gridTemplateColumns).toBe('repeat(9, 1fr)');
+    expect(document.querySelector('.uk-sheet-tickets')).toHaveClass('wide');
   });
 });
 

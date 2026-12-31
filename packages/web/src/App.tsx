@@ -149,8 +149,20 @@ export const generateUkTicket = (maxNumber: number): UkTicket => {
 };
 
 export type CardFormat = 'us' | 'uk';
-type Cards = { us: BingoCard; uk: UkTicket };
-const generateCards = (maxNumber: number): Cards => ({ us: generateCard(maxNumber), uk: generateUkTicket(maxNumber) });
+/** One printed A4 page: a ticket per game. */
+export const TICKETS_PER_SHEET = 6;
+export const MAX_SHEETS = 50;
+export type UkSheet = UkTicket[];
+export const generateUkSheet = (maxNumber: number): UkSheet =>
+  Array.from({ length: TICKETS_PER_SHEET }, () => generateUkTicket(maxNumber));
+export const generateUkSheets = (maxNumber: number, count: number): UkSheet[] =>
+  Array.from({ length: count }, () => generateUkSheet(maxNumber));
+/** Tickets with this many columns or more are printed one per row (wider, shorter cells). */
+export const UK_WIDE_TICKET_COLUMNS = 7;
+
+type Cards = { us: BingoCard; uk: UkSheet[] };
+const generateCards = (maxNumber: number, sheets: number): Cards =>
+  ({ us: generateCard(maxNumber), uk: generateUkSheets(maxNumber, sheets) });
 
 const NumberDisplay: React.FC<{ currentNumber: number | null, callName: string }> = ({ currentNumber, callName }) => (
   <div className="number-display">
@@ -351,29 +363,85 @@ const BingoCardView: React.FC<{ card: BingoCard, maxNumber: number, onNewCard: (
   );
 };
 
-const UkTicketView: React.FC<{ ticket: UkTicket, maxNumber: number, onNewTicket: () => void }> = ({ ticket, maxNumber, onNewTicket }) => {
+const UkTicketGrid: React.FC<{ ticket: UkTicket }> = ({ ticket }) => {
   const cols = ticket[0]?.length ?? 0;
   return (
-    <div className="bingo-card-container">
-      <div className="bingo-card-header">
-        <h2 className="uk-ticket-title">Bingo Ticket (1-{maxNumber})</h2>
+    // Column count varies with maxNumber; cells are emitted row by row.
+    <div className="uk-ticket-grid" data-testid="uk-ticket-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+      {ticket.flatMap((row, rowIndex) =>
+        row.map((value, colIndex) => (
+          <div
+            key={`${rowIndex}-${colIndex}`}
+            data-row={rowIndex}
+            data-col={colIndex}
+            className={`uk-ticket-cell ${value === null ? 'blank' : ''}`}
+          >
+            {value ?? ''}
+          </div>
+        ))
+      )}
+    </div>
+  );
+};
+
+const UkSheetsView: React.FC<{
+  sheets: UkSheet[],
+  maxNumber: number,
+  onSheetCountChange: (count: number) => void,
+  onNewTickets: () => void
+}> = ({ sheets, maxNumber, onSheetCountChange, onNewTickets }) => {
+  const [countText, setCountText] = useState(String(sheets.length));
+  useEffect(() => setCountText(String(sheets.length)), [sheets.length]);
+
+  const applyCount = () => {
+    const n = parseInt(countText, 10);
+    if (!isNaN(n)) onSheetCountChange(Math.max(1, Math.min(MAX_SHEETS, n)));
+    setCountText(String(sheets.length));
+  };
+
+  const wide = (sheets[0]?.[0]?.[0]?.length ?? 0) >= UK_WIDE_TICKET_COLUMNS;
+
+  return (
+    <div className="uk-sheets">
+      <div className="bingo-card-actions uk-sheet-controls">
+        <label className="sheet-count-label">
+          Sheets:
+          <input
+            type="number"
+            min={1}
+            max={MAX_SHEETS}
+            value={countText}
+            onChange={(e) => setCountText(e.target.value)}
+            onBlur={applyCount}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            className="sheet-count-input"
+          />
+        </label>
+        <ResetButton onClick={onNewTickets} label="New Tickets" style={{ background: 'rgba(0,0,0,0.1)', color: 'black', border: '1px solid #ccc' }} />
+        <button className="next-button" onClick={() => window.print()} style={{ minWidth: 'auto' }}>
+          Print {sheets.length === 1 ? '1 sheet' : `${sheets.length} sheets`}
+        </button>
       </div>
-      {/* Column count varies with maxNumber; cells are emitted row by row. */}
-      <div className="uk-ticket-grid" data-testid="uk-ticket-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
-        {ticket.flatMap((row, rowIndex) =>
-          row.map((value, colIndex) => (
-            <div
-              key={`${rowIndex}-${colIndex}`}
-              data-row={rowIndex}
-              data-col={colIndex}
-              className={`uk-ticket-cell ${value === null ? 'blank' : ''}`}
-            >
-              {value ?? ''}
-            </div>
-          ))
-        )}
-      </div>
-      <CardActions onNewCard={onNewTicket} newLabel="New Ticket" />
+      <p className="uk-sheet-hint">
+        One A4 sheet per player, with a different ticket for each of {TICKETS_PER_SHEET} games.
+        Every sheet is different, so print them all here rather than using the print dialog's copies setting.
+      </p>
+      {sheets.map((sheet, sheetIndex) => (
+        <section key={sheetIndex} className="uk-sheet" data-testid="uk-sheet" aria-label={`Sheet ${sheetIndex + 1}`}>
+          <header className="uk-sheet-header">
+            <span>Bingo (1-{maxNumber})</span>
+            <span>Sheet {sheetIndex + 1} of {sheets.length}</span>
+          </header>
+          <div className={`uk-sheet-tickets ${wide ? 'wide' : ''}`}>
+            {sheet.map((ticket, gameIndex) => (
+              <div key={gameIndex} className="uk-sheet-ticket">
+                <div className="uk-sheet-ticket-label">Game {gameIndex + 1}</div>
+                <UkTicketGrid ticket={ticket} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 };
@@ -398,7 +466,7 @@ const App: React.FC = () => {
   const [gameComplete, setGameComplete] = useState(false);
   const [activeTab, setActiveTab] = useState<'caller' | 'card'>('caller');
   // Cards live here so they survive switching tabs.
-  const [cards, setCards] = useState<Cards>(() => generateCards(DEFAULT_MAX_NUMBER));
+  const [cards, setCards] = useState<Cards>(() => generateCards(DEFAULT_MAX_NUMBER, 1));
   const [cardFormat, setCardFormat] = useState<CardFormat>('us');
 
   const handleMaxNumberChange = (newMax: number) => {
@@ -409,7 +477,7 @@ const App: React.FC = () => {
       return;
     }
     setMaxNumber(clamped);
-    setCards(generateCards(clamped));
+    setCards(c => generateCards(clamped, c.uk.length));
     handleReset();
   };
 
@@ -486,7 +554,16 @@ const App: React.FC = () => {
           {cardFormat === 'us' ? (
             <BingoCardView card={cards.us} maxNumber={maxNumber} onNewCard={() => setCards(c => ({ ...c, us: generateCard(maxNumber) }))} />
           ) : (
-            <UkTicketView ticket={cards.uk} maxNumber={maxNumber} onNewTicket={() => setCards(c => ({ ...c, uk: generateUkTicket(maxNumber) }))} />
+            <UkSheetsView
+              sheets={cards.uk}
+              maxNumber={maxNumber}
+              // Keep existing sheets when the count changes; add or drop at the end.
+              onSheetCountChange={(count) => setCards(c => ({
+                ...c,
+                uk: count <= c.uk.length ? c.uk.slice(0, count) : [...c.uk, ...generateUkSheets(maxNumber, count - c.uk.length)],
+              }))}
+              onNewTickets={() => setCards(c => ({ ...c, uk: generateUkSheets(maxNumber, c.uk.length) }))}
+            />
           )}
         </div>
       )}
