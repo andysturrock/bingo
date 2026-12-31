@@ -53,7 +53,9 @@ export class GitHubOidcStack extends cdk.Stack {
       resources: [`arn:${cdk.Aws.PARTITION}:iam::${cdk.Aws.ACCOUNT_ID}:role/cdk-${qualifier}-*-role-${cdk.Aws.ACCOUNT_ID}-*`],
     }));
 
-    new cdk.CfnOutput(this, 'RoleArn', {
+    // Output ID and description match the live stack (deployed from uncommitted code).
+    new cdk.CfnOutput(this, 'CDKDEPLOYROLEARN', {
+      description: 'The ARN of the role to put in GitHub Secrets',
       value: deployRole.roleArn,
     });
   }
