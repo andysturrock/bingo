@@ -7,18 +7,51 @@ on:
   # Manual run, for redeploying or checking the deploy role. AWS only lets runs on
   # main assume the role, so starting this on any other branch fails at the AWS step.
   workflow_dispatch:
-
-permissions:
-  id-token: write # This is required for requesting the JWT
-  contents: read  # This is required for actions/checkout
+  # Nightly catch-up. Merges done by Dependabot's auto-merge are pushed with
+  # GITHUB_TOKEN, which does not trigger the push event above, so without this
+  # they would only reach prod with the next human merge. Scheduled runs use the
+  # default branch (main); they skip if main's head is already deployed.
+  schedule:
+    - cron: '17 3 * * *'
 
 concurrency:
   group: deploy
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  check:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read # to look up the last successful deploy
+    outputs:
+      deploy: ${{ steps.check.outputs.deploy }}
+    steps:
+      - name: Skip a scheduled run if main is already deployed
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch main \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [ "$last" = "$GITHUB_SHA" ]; then
+            echo "main ($GITHUB_SHA) is already deployed; nothing to do."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Last successful deploy: ${last:-none}; deploying $GITHUB_SHA."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # This is required for requesting the JWT
+      contents: read  # This is required for actions/checkout
     steps:
       - name: Checkout
         uses: actions/checkout@v7
